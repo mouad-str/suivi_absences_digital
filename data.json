@@ -1,0 +1,36 @@
+{
+    "admins": [
+        {
+            "id": 1,
+            "name": "Admin System"
+        }
+    ],
+    "formateurs": [
+        {
+            "id": 1,
+            "name": "Mr Formateur"
+        }
+    ],
+    "stagiaires": [
+        {
+            "id": 101,
+            "name": "Saif Befaquir",
+            "group": "DEV101",
+            "qr_code": "qrcodes/101.png"
+        }
+    ],
+    "seances": [
+        {
+            "id": 1,
+            "date": "2026-03-05",
+            "module": "Python"
+        }
+    ],
+    "absences": [
+        {
+            "stagiaire_id": 101,
+            "seance_id": 1,
+            "status": "present"
+        }
+    ]
+}
