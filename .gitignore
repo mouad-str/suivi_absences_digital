@@ -1,6 +1,4 @@
-# Data
-data.json
-
+# Python
 # Generated QR codes
 qrcodes/*
 !qrcodes/.gitkeep
