@@ -2,21 +2,29 @@
     "admins": [
         {
             "id": 1,
-            "name": "Admin System"
+            "name": "Admin System",
+            "password": "admin"
         }
     ],
     "formateurs": [
         {
             "id": 1,
-            "name": "Mr Formateur"
+            "name": "Mr Formateur",
+            "password": "prof"
         }
     ],
     "stagiaires": [
         {
-            "id": 101,
-            "name": "Saif Befaquir",
-            "group": "DEV101",
-            "qr_code": "qrcodes/101.png"
+            "id": "stg_001",
+            "nom": "mouad boudrari",
+            "absences": [],
+            "genre": "Homme",
+            "classe": "DEV101"
+        },
+        {
+            "id": "stg_002",
+            "nom": "mouad boudrari",
+            "absences": []
         }
     ],
     "seances": [
