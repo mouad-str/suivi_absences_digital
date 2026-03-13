@@ -1,102 +1,110 @@
-import json
+import sqlite3
 import os
 from threading import Lock
 
 class Database:
     """
-    Gestionnaire central qui manipule le fichier data.json à la place d'une BDD.
+    Gestionnaire central SQLite pour SmartAttend.
     Utilise Singleton + Thread Lock pour la sécurité d'accès.
     """
     _instance = None
     _lock = Lock()
     
-    JSON_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data.json')
+    DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'smartattend.db')
 
     def __new__(cls, *args, **kwargs):
         with cls._lock:
             if cls._instance is None:
                 cls._instance = super(Database, cls).__new__(cls)
-                cls._instance.data = {}
-                cls._instance._load_data()
+                cls._instance._init_db()
         return cls._instance
 
-    def _load_data(self):
-        """Charge les données depuis le fichier JSON en mémoire."""
-        if not os.path.exists(self.JSON_PATH):
-            # Structure par défaut si le fichier n'existe pas
-            self.data = {
-                "admins": [],
-                "formateurs": [],
-                "stagiaires": [],
-                "seances": [],
-                "absences": []
-            }
-            self._save_data()
-            return
+    def _get_connection(self):
+        """Retourne une connexion à la base de données avec support des dictionnaires."""
+        conn = sqlite3.connect(self.DB_PATH)
+        conn.row_factory = sqlite3.Row
+        return conn
 
-        with open(self.JSON_PATH, 'r', encoding='utf-8') as f:
-            try:
-                self.data = json.load(f)
-            except json.JSONDecodeError:
-                self.data = {"admins": [], "formateurs": [], "stagiaires": [], "seances": [], "absences": []}
-
-    def _save_data(self):
-        """Sauvegarde les données en mémoire dans le fichier JSON."""
-        with open(self.JSON_PATH, 'w', encoding='utf-8') as f:
-            json.dump(self.data, f, indent=4, ensure_ascii=False)
-
-    # --- Méthodes CRUD Génériques pour ressembler à un DB Manager ---
-
-    def fetch_all(self, table_name):
-        """Retourne tous les éléments d'une 'table' (clé du JSON)."""
-        with self._lock:
-            return list(self.data.get(table_name, []))
-
-    def get_by_id(self, table_name, item_id, id_key="id"):
-        """Trouve un élément par son ID dans une table spécifiée."""
-        with self._lock:
-            items = self.data.get(table_name, [])
-            for item in items:
-                if str(item.get(id_key)) == str(item_id):
-                    return item
-            return None
-
-    def insert(self, table_name, item_dict):
-        """Insère un nouvel élément dans la table spécifiée et sauvegarde."""
-        with self._lock:
-            if table_name not in self.data:
-                self.data[table_name] = []
+    def _init_db(self):
+        """Initialise la structure de la base de données si elle n'existe pas."""
+        with self._get_connection() as conn:
+            cursor = conn.cursor()
             
-            self.data[table_name].append(item_dict)
-            self._save_data()
-            return True
-
-    def update(self, table_name, item_id, updated_fields, id_key="id"):
-        """Met à jour un élément existant via son ID."""
-        with self._lock:
-            items = self.data.get(table_name, [])
-            for item in items:
-                if str(item.get(id_key)) == str(item_id):
-                    item.update(updated_fields)
-                    self._save_data()
-                    return True
-            return False
-
-    def delete(self, table_name, item_id, id_key="id"):
-        """Supprime un élément via son ID."""
-        with self._lock:
-            items = self.data.get(table_name, [])
-            initial_len = len(items)
-            self.data[table_name] = [item for item in items if str(item.get(id_key)) != str(item_id)]
+            # Table des Utilisateurs (Admins et Formateurs)
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    nom TEXT UNIQUE NOT NULL,
+                    mot_de_passe TEXT NOT NULL,
+                    role TEXT CHECK(role IN ('admin', 'formateur')) NOT NULL
+                )
+            ''')
             
-            if len(self.data[table_name]) != initial_len:
-                self._save_data()
-                return True
-            return False
+            # Table des Stagiaires
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS stagiaires (
+                    id TEXT PRIMARY KEY,
+                    nom TEXT NOT NULL,
+                    niveau TEXT NOT NULL,
+                    classe TEXT NOT NULL
+                )
+            ''')
+            
+            # Table des Séances
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS seances (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    module TEXT NOT NULL,
+                    date TEXT NOT NULL
+                )
+            ''')
+            
+            # Table des Absences
+            cursor.execute('''
+                CREATE TABLE IF NOT EXISTS absences (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    stagiaire_id TEXT NOT NULL,
+                    seance_id INTEGER NOT NULL,
+                    date_absence TEXT NOT NULL,
+                    status TEXT DEFAULT 'Absent',
+                    FOREIGN KEY (stagiaire_id) REFERENCES stagiaires (id),
+                    FOREIGN KEY (seance_id) REFERENCES seances (id)
+                )
+            ''')
+            
+            # Données de test initiales si la table users est vide
+            cursor.execute("SELECT COUNT(*) FROM users")
+            if cursor.fetchone()[0] == 0:
+                cursor.execute("INSERT INTO users (nom, mot_de_passe, role) VALUES (?, ?, ?)", 
+                             ("Admin", "admin123", "admin"))
+                cursor.execute("INSERT INTO users (nom, mot_de_passe, role) VALUES (?, ?, ?)", 
+                             ("Formateur", "prof123", "formateur"))
+            
+            conn.commit()
 
-    def delete_absences(self, key, value):
-        """Supprime les absences correspondant à une clé spécifique (ex: stagiaire_id ou seance_id)."""
+    def execute_query(self, query, params=()):
+        """Exécute une requête (INSERT, UPDATE, DELETE)."""
         with self._lock:
-            absences = self.data.get("absences", [])
-            self.data["absences"] = [a for a in absences if str(a.get(key)) != str(value)]
-            self._save_data()
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(query, params)
+                conn.commit()
+                return cursor.lastrowid
+
+    def fetch_all(self, query, params=()):
+        """Récupère tous les résultats d'une requête SELECT."""
+        with self._lock:
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(query, params)
+                return [dict(row) for row in cursor.fetchall()]
+
+    def fetch_one(self, query, params=()):
+        """Récupère un seul résultat d'une requête SELECT."""
+        with self._lock:
+            with self._get_connection() as conn:
+                cursor = conn.cursor()
+                cursor.execute(query, params)
+                row = cursor.fetchone()
+                return dict(row) if row else None
+

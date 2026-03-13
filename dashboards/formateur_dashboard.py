@@ -136,7 +136,7 @@ class FormateurDashboard(ctk.CTkToplevel):
         self.charger_seances()
 
     def charger_seances(self):
-        seances = self.db.fetch_all("seances")
+        seances = self.db.fetch_all("SELECT id, module, date FROM seances")
         
         if not seances:
             self.combo_seances.configure(values=["Aucune séance trouvée"])
@@ -157,7 +157,7 @@ class FormateurDashboard(ctk.CTkToplevel):
         for row in self.table.get_children():
             self.table.delete(row)
 
-        stagiaires = self.db.fetch_all("stagiaires")
+        stagiaires = self.db.fetch_all("SELECT id, nom FROM stagiaires")
 
         # Par défaut, tout le monde est considéré présent au chargement s'il n'y a pas d'historique
         for s in stagiaires:
@@ -199,10 +199,10 @@ class FormateurDashboard(ctk.CTkToplevel):
         seance_id = seance_str.split(" - ")[0] # Extraction de l'ID en string
         date_str = seance_str.split("(")[-1].replace(")", "")
 
-        # 1. On supprime les anciennes entrées d'absence pour cette séance dans le JSON
-        self.db.delete_absences("seance_id", seance_id)
+        # 1. On supprime les anciennes entrées d'absence pour cette séance
+        self.db.execute_query("DELETE FROM absences WHERE seance_id = ?", (seance_id,))
 
-        # 2. On insère les nouvelles absences dans le JSON
+        # 2. On insère les nouvelles absences
         for item in self.table.get_children():
             valeurs = self.table.item(item, "values")
             cef = valeurs[0]
@@ -210,12 +210,8 @@ class FormateurDashboard(ctk.CTkToplevel):
             
             # Si le formateur a marqué "Absent"
             if "Absent" in status:
-                self.db.insert("absences", {
-                    "stagiaire_id": cef,
-                    "seance_id": seance_id,
-                    "date_absence": date_str,
-                    "status": "Absent"
-                })
+                self.db.execute_query("INSERT INTO absences (stagiaire_id, seance_id, date_absence, status) VALUES (?, ?, ?, ?)",
+                                   (cef, seance_id, date_str, "Absent"))
 
         messagebox.showinfo("Succès", f"L'appel pour la séance {seance_id} a été enregistré avec succès.")
 

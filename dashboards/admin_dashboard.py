@@ -183,7 +183,7 @@ class AdminDashboard(ctk.CTkToplevel):
         for row in self.table.get_children():
             self.table.delete(row)
 
-        stagiaires = self.db.fetch_all("stagiaires")
+        stagiaires = self.db.fetch_all("SELECT * FROM stagiaires")
 
         for s in stagiaires:
             cef = s.get("id", "N/A")
@@ -262,26 +262,19 @@ class AdminDashboard(ctk.CTkToplevel):
 
             if mode == "ajouter":
                 # Vérifier si cet ID existe déjà dans le JSON
-                existant = self.db.get_by_id("stagiaires", cef)
+                existant = self.db.fetch_one("SELECT id FROM stagiaires WHERE id = ?", (cef,))
                 if existant:
                     messagebox.showerror("Erreur", "Ce CEF / Identifiant existe déjà dans la base.", parent=fenetre_form)
                     return
 
                 # Insertion via la base JSON
-                self.db.insert("stagiaires", {
-                    "id": cef,
-                    "nom": nom,
-                    "niveau": niveau,
-                    "classe": classe
-                })
+                self.db.execute_query("INSERT INTO stagiaires (id, nom, niveau, classe) VALUES (?, ?, ?, ?)", 
+                                   (cef, nom, niveau, classe))
 
             else:
                 # Mode modification via la base JSON (L'ID ne change pas)
-                self.db.update("stagiaires", donnes_stagiaire["cef"], {
-                    "nom": nom,
-                    "niveau": niveau,
-                    "classe": classe
-                })
+                self.db.execute_query("UPDATE stagiaires SET nom = ?, niveau = ?, classe = ? WHERE id = ?", 
+                                   (nom, niveau, classe, donnes_stagiaire["cef"]))
 
             self.charger_table()
             fenetre_form.destroy()
@@ -329,8 +322,8 @@ class AdminDashboard(ctk.CTkToplevel):
         confirm = messagebox.askyesno("Confirmation", f"Êtes-vous sûr de vouloir supprimer '{nom_stagiaire}' ? (Cette action supprimera également ses données d'absences associées).")
         if confirm:
             # On supprime d'abord les absences liées puis le stagiaire
-            self.db.delete_absences("stagiaire_id", id_stagiaire)
-            self.db.delete("stagiaires", id_stagiaire)
+            self.db.execute_query("DELETE FROM absences WHERE stagiaire_id = ?", (id_stagiaire,))
+            self.db.execute_query("DELETE FROM stagiaires WHERE id = ?", (id_stagiaire,))
             
             self.charger_table()
 
